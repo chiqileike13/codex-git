@@ -205,7 +205,7 @@ def tide(L,t):
     fire=front>.01
     L.plot(x[fire],y[fire],front[fire]*p[fire]*8,2)
     dust=c<.15
-    L.plot(x[dust],y[dust]-f[dust]**5*530,p[dust]*2.3)
+    L.plot(x[dust],y[dust]-f[dust]**5*530,p[dust]*.88)
     L.flare(960+480*sin(t*.87),432-125*smooth(3.4,5.2,t),.49,0,1.25)
 
 
@@ -241,7 +241,7 @@ def knot(L,t):
     L.plot(x[fire],y[fire],p[fire]*heat[fire]*4.5,2)
     dust=e<.08
     L.plot(x[dust]+(e[dust]-.04)*1800,y[dust]+(f[dust]-.5)*185,p[dust]*.86)
-    idx=int(np.argmax(pulse*edge*(1.4-.4*z)))
+
     # The flare is anchored to a stable point on the knot.
     idx=3113
     L.flare(x[idx],y[idx],.4*(.6+.4*cos(t*3)),0,.48)
@@ -274,7 +274,7 @@ def astroid(L,t):
     L.plot(x,y,p)
     L.plot(x[::2],y[::2],p[::2]*1.42,1)
     L.plot(x[::3],y[::3],p[::3]*heat[::3]*6.5,2)
-    L.flare(960,540-193*settle,.18+1.1*exp(-((t-2.8)/.4)**2),0,.83)
+    L.flare(960,540-193*settle,(.18-.13*settle)+1.1*exp(-((t-2.8)/.4)**2),0,.83)
     # Radial star trails leave the frame as the emblem resolves.
     if t<3.41:
         a,b,c,d,e,f=field(2000,10)
@@ -284,4 +284,129 @@ def astroid(L,t):
         for k in range(18):
             s=r*(1+k*.013)
             L.plot(960+s*cos(ang),540+s*sin(ang),c**8*.55*(1-smooth(1.62,3.41,t)),k%2)
+
+
+@lru_cache(48)
+def lettering(text,font,size,tracking,scale):
+    # Cache small antialiased glyph strips, with optical spacing for the logotype.
+    ft=ImageFont.truetype(str(FONTS/font),round(size*scale*2))
+    width=int(ft.getlength(text)+max(tracking,0)*scale*2*len(text)+size*scale)
+    mask=Image.new('L',(width,int(size*scale*3.6)),0)
+    pen=ImageDraw.Draw(mask)
+    if tracking==0:
+        pen.text((0,0),text,font=ft,fill=255)
+    else:
+        x=size*scale*.25
+        for letter in text:
+            pen.text((round(x),0),letter,font=ft,fill=255)
+            x+=ft.getlength(letter)+tracking*scale*2
+    mask=mask.crop(mask.getbbox())
+    return np.asarray(mask.resize((max(1,mask.width//2),max(1,mask.height//2)),Image.Resampling.LANCZOS),dtype='f')/255
+
+
+def type_on(frame,text,x,y,size,opacity,font='segoeui.ttf',space=0,color=WHITE,align='center',wipe=1):
+    if opacity<.003:return
+    mask=lettering(text,font,size,space,S)
+    h,w=mask.shape
+    i,j=round(x*S)-(w//2 if align=='center' else 0),round(y*S)-h//2
+    dst=frame[j:j+h,i:i+w]
+    alpha=mask*opacity
+    if wipe<1:
+        alpha*=np.clip((wipe*1.24-np.linspace(0,1,w))/.24,0,1)
+    dst[:]=dst+(np.array(color,'f')-dst)*alpha[:,:,None]
+
+
+def chapter(a,t,at,until,caption,title,x,y,center=False):
+    align='center' if center else 'left'
+    intro=ease((t-at)/1.1)
+    leave=smooth(until-.46,until,t)
+    op=intro*(1-leave)
+    type_on(a,caption,x,y,24,op,'consola.ttf',4,ICE,align,intro)
+    for k,ch in enumerate(title):
+        u=ease((t-at-.09-k*.069)/.87)
+        pos=x+98*k-(len(title)-1)*49*center
+        type_on(a,ch,pos,y+99+49*(1-u)-20*leave,83,u*(1-leave),'msyh.ttc',0,WHITE,align)
+
+
+def titles(a,t):
+    if t<5.55:
+        q=ease((t-1.03)/1.31)
+        op=q*(1-smooth(4.18,4.95,t))
+        type_on(a,'GPT-6.3',960,443,37,op,'segoeui.ttf',10,ICE,wipe=q)
+        for i,(ch,dx) in enumerate(zip('Astra',[-151,-51,13,73,144])):
+            u=ease((t-1.17-i*.063)/.9)
+            type_on(a,ch,960+dx*(1+.28*(1-u)),569+[0,15,6,15,15][i]+58*(1-u),
+                    167,op*u,'segoeuil.ttf')
+    elif t<10.6:
+        # Upper gradient creates negative space above the moving horizon.
+        fade=smooth(5.56,6.26,t)*(1-smooth(9.6,10.55,t))
+        n=int(445*S)
+        a[:n]=a[:n]*np.linspace(1-.73*fade,1,n,dtype='f')[:,None,None]
+        chapter(a,t,5.8,10.02,'01   /   SIGNAL','捕捉每一束微光',960,122,True)
+    elif t<16.2:
+        op=smooth(10.85,11.65,t)*(1-smooth(14.85,15.77,t))
+        n=int(915*S)
+        a[:,:n]=a[:,:n]*np.linspace(1-.77*op,1,n,dtype='f')[None,:,None]
+        chapter(a,t,11.12,15.46,'02   /   SYNTHESIS','让想法成形',148,436)
+    else:
+        q=ease((t-19.22)/1.25)
+        type_on(a,'GPT-6.3 Astra',960,631+47*(1-q),148,q,'segoeuisl.ttf',-3,WHITE,wipe=q)
+        q=ease((t-19.98)/1.27)
+        type_on(a,'从提问，到创造',960,799+20*(1-q),40,q,'msyh.ttc',10,SOFT,wipe=q)
+        type_on(a,'C O N C E P T   F I L M',960,997,17,q*.8,'consola.ttf',1,SOFT)
+
+
+def frame(t):
+    L=Light()
+    stars(L,t,.85)
+    if t<5.55:
+        iris(L,t)
+    elif t<10.6:
+        tide(L,t-5.55)
+    elif t<16.2:
+        knot(L,t-10.6)
+    else:
+        astroid(L,t-16.2)
+    flash=0.
+    for cut,k in [(5.55,1.),(10.6,.86),(16.2,.73)]:
+        v=k*math.exp(-((t-cut)/.133)**2)
+        if v>.0001:
+            L.flare(960,540,v*7,0,2.24)
+            flash+=v
+    a=L.film(t)
+    titles(a,t)
+    if flash>.003:
+        a=cv.addWeighted(a,1-.38*flash,a,0,167*flash)
+    shade=(.22+.78*smooth(0,.39,t))*(1-smooth(23.21,24.,t))
+    if shade<1:
+        a=cv.convertScaleAbs(a,alpha=shade)
+    return a
+
+
+def segment(task):
+    start,end,width,directory=task
+    setup(width)
+    dest=Path(directory)/f'shot-{start:04d}.mp4'
+    command=['ffmpeg','-nostdin','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24',
+             '-video_size',f'{W}x{H}','-r',str(FPS),'-i','pipe:0','-an','-vcodec','libx264',
+             '-vf','scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+             '-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',
+             '-threads','2','-crf','16','-preset','veryfast',str(dest)]
+    with subprocess.Popen(command,stdin=subprocess.PIPE) as p:
+        for i in range(start,end):
+            p.stdin.write(memoryview(frame(i/FPS)))
+        p.stdin.close()
+        if p.wait():raise RuntimeError('FFmpeg segment failed')
+    return dest.name
+
+
+def render(width,jobs,folder):
+    start=time.monotonic()
+    tasks=[(i,min(i+60,FPS*DURATION),width,folder) for i in range(0,FPS*DURATION,60)]
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        paths=[]
+        for n,name in enumerate(pool.map(segment,tasks),1):
+            paths.append("file '"+name+"'")
+            print(f'{n}/{len(tasks)} segments, {time.monotonic()-start:.1f}s',flush=True)
+    (folder/'shots.txt').write_text('\n'.join(paths),encoding='utf-8')
 
