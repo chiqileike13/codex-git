@@ -177,3 +177,111 @@ def iris(L,t):
     ph=.56*t+1.8
     L.flare(960+rad*cos(ph),540+rad*sin(ph),.72*rise,2,.48)
     L.flare(960-rad*cos(ph),540-rad*sin(ph),.42*rise,0,.7)
+
+
+def tide(L,t):
+    # Fly over a moving lattice. A narrow amber front crosses each crest.
+    a,b,c,d,e,f=field(490000,4)
+    v=(np.floor(a*168)/168-t*.103)%1
+    u=b*2-1
+    z=1.2+v*6.5
+    x=u*z*.915
+    phase=x*2.3+z*2-t*2.35
+    h=.36*sin(phase+.86*sin(z*2.41+t*.67))+.24*cos(x*3-z*1.6+t*1.22)
+    h+=.08*cos(6*x+z*5+t*.6)+.11*cos(3*z+t*2)
+    h+=.052*(d-.5)**3*8
+    h+=.55*exp(-((x-.87*sin(1.4*z-t*.6))/.75)**2)*sin(z*2-t)
+    y=(.96-h)*1110/z+335
+    x=960+x*1110/z
+    x,y=spin(x-960,y-480,.095*sin(t*.92-.5))
+    x+=960
+    y+=480-125*smooth(3.4,5.2,t)
+    p=(.26+1.5*e**5)*(.48+.48*sin(phase*.5+1)**2)*(1.4-v)*np.minimum(v*55,1)
+    p*=np.minimum((1-v)*15,1)
+    p*=.5+.5*(.5+.5*sin(9*v+t*1.3))**3
+    front=exp(-((z-(7.8-t*1.46+.42*sin(1.9*x/300+t)))/.19)**2)
+    L.plot(x,y,p*(.6+1.5*h*h))
+    L.plot(x[::2],y[::2],p[::2]*2.5,1)
+    fire=front>.01
+    L.plot(x[fire],y[fire],front[fire]*p[fire]*8,2)
+    dust=c<.15
+    L.plot(x[dust],y[dust]-f[dust]**5*530,p[dust]*2.3)
+    L.flare(960+480*sin(t*.87),432-125*smooth(3.4,5.2,t),.49,0,1.25)
+
+
+def knot(L,t):
+    # A torus knot with a twisting ribbon cross section and animated highlight.
+    a,b,c,d,e,f=field(470000,8)
+    th=a*2*pi
+    strand=np.floor(b*182)/181
+    v=(strand-.5)*2
+    phi=3*th+.6*t
+    twist=th*5-.93*t+v*.42
+    width=v*.66+.028*(d-.5)**3
+    radial=1.63+.84*cos(phi)+width*cos(twist)
+    x,y=radial*cos(2*th),radial*sin(2*th)
+    z=.96*sin(phi)+width*sin(twist)
+    x,z=spin(x,z,.6*t-1.29)
+    y,z=spin(y,z,.35*sin(t*1.1)-.15)
+    x,y=spin(x,y,-t*.36+.5)
+    intro=1-ease(t/1.64)
+    end=smooth(4.36,5.74,t)
+    r=(149+220*intro+15*sin(t*.88)+end*270)/(1+.098*z)
+    x=1280+x*r-end*320-320*intro
+    y=548+y*r
+    sheen=(.5+.5*cos(th*8+v*1.6+t*1.8))**5
+    edge=(.22+.75*abs(v)**8+.66*sheen)*(.5+.55*cos(29*strand+.7*t)**2)
+    p=(.22+1.9*c**6)*edge*(1-.21*z)
+    # Phase-swept light thread follows the full length of the curve.
+    pulse=(.5+.5*cos(th*3-t*3.6))**62
+    heat=(.5+.5*sin(3*th+t*1.6+v))**10
+    L.plot(x,y,p*(.52+1.68*pulse))
+    L.plot(x[::2],y[::2],p[::2]*1.4,1)
+    fire=heat>.023
+    L.plot(x[fire],y[fire],p[fire]*heat[fire]*4.5,2)
+    dust=e<.08
+    L.plot(x[dust]+(e[dust]-.04)*1800,y[dust]+(f[dust]-.5)*185,p[dust]*.86)
+    idx=int(np.argmax(pulse*edge*(1.4-.4*z)))
+    # The flare is anchored to a stable point on the knot.
+    idx=3113
+    L.flare(x[idx],y[idx],.4*(.6+.4*cos(t*3)),0,.48)
+
+
+def astroid(L,t):
+    # A fast flight toward a four-pointed caustic. The paths settle into an Astra monogram.
+    a,b,c,d,e,f=field(338000,22)
+    q=ease((t-.74)/2.98)
+    settle=smooth(2.6,4.12,t)
+    theta=a*2*pi
+    layer=np.floor(b*102)/101
+    phi=theta+.14*sin(t*.9+theta*4+layer*3)
+    rad=(.53+.47*layer**.64)
+    x,y=cos(phi)**3*rad,sin(phi)**3*rad
+    twist=(layer-.66)*(.41+.09*sin(t*1.52))+.068*sin(t*1.43)
+    x,y=x*cos(twist)-y*sin(twist),x*sin(twist)+y*cos(twist)
+    x,y=spin(x,y,1.82*(1-q))
+    z=(c-.57*t)%1
+    spread=(.36+1.51*b)/(z+.06)
+    u=theta+z*.42+t*.44
+    streak=.047*d*(1-q)
+    expand=(1-q)*(.32+spread+streak/(z+.065)**2)
+    size=390-202*settle
+    x=960+size*(x*q+expand*cos(u))
+    y=540-193*settle+size*(y*q+expand*sin(u))
+    p=(.13+1.29*e**7)*(.35+layer**5+.22*sin(phi*8+t)**2)
+    p*=((1-q)*np.minimum(1,12*(1-z))+q)*(.9-.61*settle)
+    heat=(.5+.5*cos(4*phi-t*1.37+layer*2))**12
+    L.plot(x,y,p)
+    L.plot(x[::2],y[::2],p[::2]*1.42,1)
+    L.plot(x[::3],y[::3],p[::3]*heat[::3]*6.5,2)
+    L.flare(960,540-193*settle,.18+1.1*exp(-((t-2.8)/.4)**2),0,.83)
+    # Radial star trails leave the frame as the emblem resolves.
+    if t<3.41:
+        a,b,c,d,e,f=field(2000,10)
+        ang=a*2*pi
+        depth=(b-t*.65)%1
+        r=70/(depth+.031)
+        for k in range(18):
+            s=r*(1+k*.013)
+            L.plot(960+s*cos(ang),540+s*sin(ang),c**8*.55*(1-smooth(1.62,3.41,t)),k%2)
+
