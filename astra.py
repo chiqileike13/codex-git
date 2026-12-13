@@ -137,7 +137,7 @@ def iris(L,t):
     a,b,c,d,e,f=field(430000,2)
     rise=ease((t-.18)/2.55)
     dive=smooth(4.22,5.85,t)**2
-    rad=(22+258*rise+12*t)*(1+5.5*dive)
+    rad=(22+258*rise+12*t)*(1+3.4*dive)
     tilt=(1-rise)*1.52+.15*sin(.83*t)
     ang=(np.floor(a*2600)/2600)*2*pi
     fuzz=(b-.5)**3*2
@@ -175,8 +175,8 @@ def iris(L,t):
     L.plot(960+r*cos(th),540+r*sin(th),.13*rise*(.5+.5*cos(4*th))**2)
     L.flare(960,540,(1-rise)*(.13+3*exp(-((t-.48)/.24)**2)),0,.65+.45*rise)
     ph=.56*t+1.8
-    L.flare(960+rad*cos(ph),540+rad*sin(ph),.72*rise,2,.48)
-    L.flare(960-rad*cos(ph),540-rad*sin(ph),.42*rise,0,.7)
+    L.flare(960+rad*cos(ph),540+rad*sin(ph),.64*rise,2,.39)
+    L.flare(960-rad*cos(ph),540-rad*sin(ph),.36*rise,0,.52)
 
 
 def tide(L,t):
@@ -204,7 +204,7 @@ def tide(L,t):
     L.plot(x[::2],y[::2],p[::2]*2.5,1)
     fire=front>.01
     L.plot(x[fire],y[fire],front[fire]*p[fire]*8,2)
-    dust=c<.15
+    dust=c<.12
     L.plot(x[dust],y[dust]-f[dust]**5*530,p[dust]*.88)
     L.flare(960+480*sin(t*.87),432-125*smooth(3.4,5.2,t),.49,0,1.25)
 
@@ -333,7 +333,7 @@ def titles(a,t):
         q=ease((t-1.03)/1.31)
         op=q*(1-smooth(4.18,4.95,t))
         type_on(a,'GPT-6.3',960,443,37,op,'segoeui.ttf',10,ICE,wipe=q)
-        for i,(ch,dx) in enumerate(zip('Astra',[-151,-51,13,73,144])):
+        for i,(ch,dx) in enumerate(zip('Astra',[-137,-48,15,76,148])):
             u=ease((t-1.17-i*.063)/.9)
             type_on(a,ch,960+dx*(1+.28*(1-u)),569+[0,15,6,15,15][i]+58*(1-u),
                     167,op*u,'segoeuil.ttf')
@@ -349,9 +349,9 @@ def titles(a,t):
         a[:,:n]=a[:,:n]*np.linspace(1-.77*op,1,n,dtype='f')[None,:,None]
         chapter(a,t,11.12,15.46,'02   /   SYNTHESIS','让想法成形',148,436)
     else:
-        q=ease((t-19.22)/1.25)
+        q=ease((t-20.02)/1.04)
         type_on(a,'GPT-6.3 Astra',960,631+47*(1-q),148,q,'segoeuisl.ttf',-3,WHITE,wipe=q)
-        q=ease((t-19.98)/1.27)
+        q=ease((t-20.55)/1.05)
         type_on(a,'从提问，到创造',960,799+20*(1-q),40,q,'msyh.ttc',10,SOFT,wipe=q)
         type_on(a,'C O N C E P T   F I L M',960,997,17,q*.8,'consola.ttf',1,SOFT)
 
@@ -409,4 +409,3 @@ def render(width,jobs,folder):
             paths.append("file '"+name+"'")
             print(f'{n}/{len(tasks)} segments, {time.monotonic()-start:.1f}s',flush=True)
     (folder/'shots.txt').write_text('\n'.join(paths),encoding='utf-8')
-
