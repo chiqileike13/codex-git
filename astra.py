@@ -409,3 +409,114 @@ def render(width,jobs,folder):
             paths.append("file '"+name+"'")
             print(f'{n}/{len(tasks)} segments, {time.monotonic()-start:.1f}s',flush=True)
     (folder/'shots.txt').write_text('\n'.join(paths),encoding='utf-8')
+
+
+def effects(path):
+    """Non-musical Foley: band-limited turbulence, actuator clicks and pressure transients."""
+    from scipy.signal import butter, sosfilt
+    rate=48000
+    rng=np.random.default_rng(63)
+    mix=np.zeros((DURATION*rate,2),float)
+
+    def wind(n,low,high):
+        filt=butter(3,[low,high],btype='bandpass',fs=rate,output='sos')
+        y=sosfilt(filt,rng.standard_normal(n))
+        return y/(np.std(y)+1e-9)
+
+    def place(at,sound,pan=0):
+        i=round(at*rate)
+        n=min(len(sound),len(mix)-i)
+        if n<=0:return
+        pos=np.clip(np.broadcast_to(pan,sound.shape)[:n],-1,1)
+        mix[i:i+n,0]+=sound[:n]*sqrt(.5-.5*pos)
+        mix[i:i+n,1]+=sound[:n]*sqrt(.5+.5*pos)
+
+    def sweep(peak,pre,tail,gain,direction=1):
+        t=np.arange(round(rate*(pre+tail)))/rate-pre
+        env=np.where(t<0,np.maximum(0,1+t/pre)**3,np.exp(-5*t/tail))
+        pan=direction*.88*np.tanh(t*4)
+        for low,high,k in [(40,155,.58),(180,800,.32),(840,3600,.14),(4400,12000,.043)]:
+            place(peak-pre,wind(len(t),low,high)*env**(1+low/3300)*gain*k,pan)
+        place(peak-pre,wind(len(t),70,360)*env*gain*.3,-pan)
+
+    def shock(at,gain):
+        t=np.arange(2*rate)/rate
+        pressure=sin(2*pi*(32*t+6.7*(1-exp(-13*t))))
+        envelope=(1-exp(-500*t))*exp(-4.7*t)
+        place(at,gain*pressure*envelope)
+        place(at,gain*wind(len(t),32,105)*exp(-3.2*t)*.36)
+        place(at,gain*wind(len(t),220,4900)*exp(-92*t)*.21)
+        for delay,pan in [(.083,-.76),(.139,.8),(.224,-.64)]:
+            place(at+delay,gain*.075*wind(len(t),180,2300)*exp(-13*t),pan)
+
+    def click(at,gain,pan):
+        t=np.arange(3600)/rate
+        place(at,gain*wind(len(t),1500,10200)*exp(-252*t),pan)
+        place(at+.017,gain*.65*wind(len(t),320,2600)*exp(-143*t),pan*.46)
+
+    # Diffuse air pressure follows the camera, with space between the transitions.
+    t=np.arange(len(mix))/rate
+    breathing=.24+.4*exp(-((t-7.6)/2.5)**2)+.56*exp(-((t-17.3)/2.5)**2)
+    for p in [-.82,.82]:
+        place(0,wind(len(t),34,130)*breathing*.12,p)
+        place(0,wind(len(t),310,2100)*breathing*.033,p)
+    for hit,pre,tail,g,d in [(.46,.45,1.64,.43,1),(1.57,.66,1.34,.16,-1),
+                              (5.52,1.58,2.1,.76,-1),(8.75,1.98,1.63,.34,1),
+                              (10.57,.96,1.93,.55,1),(12.95,1.42,1.61,.26,-1),
+                              (16.14,1.65,2.69,.82,1),(18.91,1.26,1.87,.5,-1),
+                              (20.21,.6,1.7,.21,1)]:
+        sweep(hit,pre,tail,g,d)
+    for at,g in [(.43,.71),(5.55,1.),(10.6,.83),(16.2,1.08),(19.02,.63),(20.29,.32)]:
+        shock(at,g)
+    for at,pan in [(.17,0),(1.17,-.4),(1.31,.4),(6.04,-.49),(11.32,-.58),(20.07,0)]:
+        click(at,.18,pan)
+    for at,length,count in [(2.3,1.5,16),(6.25,3.47,41),(11.72,3.2,31),(16.25,2.6,62)]:
+        for _ in range(count):
+            offset=rng.uniform(0,length)
+            click(at+offset,rng.uniform(.012,.072)*sin(pi*offset/length),rng.uniform(-1,1))
+    mix*=np.minimum(1,t*13)[:,None]*np.clip((DURATION-.16-t)/1.58,0,1)[:,None]
+    mix=np.tanh(mix*1.28)
+    pcm=np.round(28700*mix/np.max(abs(mix))).astype('<i2')
+    with wave.open(str(path),'wb') as output:
+        output.setnchannels(2)
+        output.setsampwidth(2)
+        output.setframerate(rate)
+        output.writeframes(pcm.tobytes())
+
+
+def finish(folder,dest):
+    effects(folder/'effects.wav')
+    subprocess.run(['ffmpeg','-nostdin','-y','-loglevel','error','-f','concat','-safe','0',
+                    '-i',str(folder/'shots.txt'),'-i',str(folder/'effects.wav'),
+                    '-map','0:v','-map','1:a','-c:v','copy','-c:a','aac','-b:a','256k',
+                    '-ar','48000','-movflags','+faststart','-metadata',
+                    'title=GPT-6.3 Astra | Concept Film',str(dest)],check=True)
+
+
+def main():
+    cli=argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--width',type=int,default=1920)
+    cli.add_argument('--jobs',type=int,default=3)
+    cli.add_argument('--still',type=float,metavar='SECONDS')
+    cli.add_argument('--output',type=Path,default=Path('dist/GPT-6.3-Astra.mp4'))
+    args=cli.parse_args()
+    if args.width<640 or args.width%32 or args.jobs<1:
+        cli.error('Width must be a multiple of 32 (at least 640). Jobs must be positive.')
+    dest=args.output.resolve()
+    dest.parent.mkdir(exist_ok=True,parents=True)
+    if args.still is not None:
+        if not 0<=args.still<DURATION:cli.error('Choose a time in [0,24).')
+        setup(args.width)
+        dest=dest.with_suffix('.png')
+        Image.fromarray(frame(args.still)).save(dest)
+    else:
+        with tempfile.TemporaryDirectory(dir=dest.parent) as directory:
+            folder=Path(directory)
+            render(args.width,args.jobs,folder)
+            finish(folder,dest)
+    print(dest)
+
+
+if __name__=='__main__':
+    main()
+
