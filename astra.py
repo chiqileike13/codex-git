@@ -103,14 +103,15 @@ class Light:
         rgb=cv.transform(full,np.array([[.36,.065,1.42],[.86,.23,.38],[1.,1.26,.075]],'f'))
         small=ambient(W,H)
         cv.addWeighted(rgb,1.,resize(small,W,H),base,0,dst=rgb)
-        idx=cv.convertScaleAbs(rgb,alpha=52)
+        cv.sqrt(rgb,dst=rgb)
+        idx=cv.convertScaleAbs(rgb,alpha=109)
         out=cv.LUT(idx,tonemap())
         return out
 
 
 @lru_cache(1)
 def tonemap():
-    x=np.arange(256)/52
+    x=(np.arange(256)/109)**2
     return np.uint8(np.rint(255*(1-np.exp(-x))**.78))
 
 
@@ -153,8 +154,9 @@ def iris(L,t):
     power*=smooth(.1,1.48,t)*(1+1.65*dive)
     L.plot(x,y,power,1)
     L.plot(x[::2],y[::2],power[::2]*(.45+.4*h[::2]**2),0)
-    hot=(cos(theta-.56*t-1.8)>.94)|(cos(theta-.56*t+1.36)>.985)
-    L.plot(x[hot],y[hot],power[hot]*2.5,2)
+    fire=(.5+.5*cos(theta-.56*t-1.8))**36+.78*(.5+.5*cos(theta-.56*t+1.36))**77
+    hot=fire>.009
+    L.plot(x[hot],y[hot],power[hot]*fire[hot]*3.5,2)
     a,b,c,d,e,f=field(95000,7)
     ring=np.floor(a*14)
     th=b*2*pi
@@ -175,4 +177,3 @@ def iris(L,t):
     ph=.56*t+1.8
     L.flare(960+rad*cos(ph),540+rad*sin(ph),.72*rise,2,.48)
     L.flare(960-rad*cos(ph),540-rad*sin(ph),.42*rise,0,.7)
-
